@@ -26,3 +26,10 @@ def load_audio(file_path, sr=16000):
     """ฟังก์ชันอ่านไฟล์เสียง คืนค่ากลับมาเป็นอาร์เรย์สัญญาณ (y) และ sample rate (sr)"""
     y, sr = librosa.load(file_path, sr=sr)
     return y, sr
+
+
+# เพิ่มส่วนนี้ลงไปที่ล่างสุดของไฟล์ io_data.py
+if __name__ == "__main__":
+    files, labels = get_audio_files('data/NguyenAmKiemThu-16k')
+    print("so luong file:", len(files))
+    print("vi du Label:", labels[:5])
