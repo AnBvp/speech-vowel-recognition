@@ -1,5 +1,5 @@
-import librosa
 import numpy as np
+import librosa
 import matplotlib.pyplot as plt
 from src.io_data import get_audio_files
 from src.segment import cat_lay_nguyen_am_on_dinh
@@ -15,7 +15,6 @@ def train_vectors_fft(n_fft):
     train_dir = 'data/NguyenAmHuanLuyen-16k'
     files, labels = get_audio_files(train_dir)
     
-    # Từ điển chứa list các vector của từng nguyên âm
     vectors_dict = {v: [] for v in VOWELS}
     
     print(f"Đang trích xuất đặc trưng FFT (N_FFT={n_fft}) cho tập Train...")
@@ -26,20 +25,20 @@ def train_vectors_fft(n_fft):
             fft_vec = trich_xuat_fft(stable_y, n_fft=n_fft)
             vectors_dict[label].append(fft_vec)
             
-    # Tính vector trung bình cho từng nguyên âm
     ref_vectors = {}
     for v in VOWELS:
-        # Trung bình cộng các vector của 28 người (hoặc 14 người tùy data thực tế)
-        ref_vectors[v] = np.mean(vectors_dict[v], axis=0) 
+        if len(vectors_dict[v]) > 0:
+            ref_vectors[v] = np.mean(vectors_dict[v], axis=0) 
+        else:
+            print(f"Cảnh báo: Không tìm thấy file nào cho nguyên âm {v}")
+            ref_vectors[v] = np.zeros(n_fft // 2 + 1) # Tạo vector 0 nếu không có data
         
     return ref_vectors
 
 def test_bai1(n_fft):
     """Kiểm thử: Nhận dạng nguyên âm trên tập Test"""
-    # 1. Lấy vector đại diện từ tập Train
     ref_vectors = train_vectors_fft(n_fft)
     
-    # 2. Đọc tập Test
     test_dir = 'data/NguyenAmKiemThu-16k'
     test_files, test_labels = get_audio_files(test_dir)
     
@@ -53,12 +52,10 @@ def test_bai1(n_fft):
             stable_y = cat_lay_nguyen_am_on_dinh(y)
             fft_vec = trich_xuat_fft(stable_y, n_fft=n_fft)
             
-            # Tính khoảng cách tới 5 vector đại diện
             distances = {}
             for v in VOWELS:
                 distances[v] = tinh_khoang_cach_euclidean(fft_vec, ref_vectors[v])
                 
-            # Lấy nguyên âm có khoảng cách nhỏ nhất
             predicted_label = min(distances, key=distances.get)
             
             y_true.append(true_label)
@@ -77,10 +74,8 @@ if __name__ == "__main__":
         
         y_true, y_pred, ref_vectors = test_bai1(n_fft)
         
-        # Đánh giá
         acc, cm = danh_gia_mo_hinh(y_true, y_pred, title=f"Confusion Matrix (N_FFT={n_fft})")
         
-        # Lưu lại kết quả tốt nhất
         if acc > ket_qua_tot_nhat["acc"]:
             ket_qua_tot_nhat["acc"] = acc
             ket_qua_tot_nhat["n_fft"] = n_fft
@@ -90,13 +85,12 @@ if __name__ == "__main__":
     print(f"KẾT QUẢ TỐT NHẤT: N_FFT = {ket_qua_tot_nhat['n_fft']} với độ chính xác {ket_qua_tot_nhat['acc']*100:.2f}%")
     print(f"{'='*40}")
     
-    # Vẽ đồ thị 5 vector đặc trưng của 5 nguyên âm (Theo yêu cầu đề bài)
-    print("\nĐang vẽ đồ thị 5 vector đặc trưng (N_FFT tốt nhất)...")
+    # Vẽ đồ thị 5 vector đặc trưng
+    print("\nĐang vẽ đồ thị 5 vector đặc trưng...")
     plt.figure(figsize=(10, 6))
     colors = ['red', 'green', 'blue', 'orange', 'purple']
     
     for v, color in zip(VOWELS, colors):
-        # Trục X là tần số
         freqs = np.fft.rfftfreq(ket_qua_tot_nhat['n_fft'], 1/16000)
         plt.plot(freqs, best_ref_vectors[v], label=f'Nguyên âm /{v}/', color=color, alpha=0.8)
         
