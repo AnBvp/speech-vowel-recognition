@@ -1,0 +1,8 @@
+```text
+numpy
+scipy
+matplotlib
+scikit-learn
+seaborn
+librosa
+soundfile
