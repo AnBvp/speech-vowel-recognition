@@ -8,8 +8,8 @@
 | STT | Họ và Tên | MSSV | GitHub ID | Phân công công việc |
 |---|---|---|---|---|
 | 1 | Lasabundid Bovonephak | 102230391 | `AnBvp` | Bài 1 (FFT) & Core (IO, Segment, Evaluate) |
-| 2 | Nguyễn Văn Lý| 102220114 | `lynguyen111` | Bài 2 (MFCC & K-means) |
-| 3 | Nguyễn Thanh Phong | 102210179 | `perseids03` | Bài 3 & 4 (HMM) |
+| 2 | Nguyễn Thanh Phong | 102210179 | `perseids03` | Bài 2 (MFCC & K-means) |
+| 3 | Nguyễn Văn Lý| 102220114 | `lynguyen111` | Bài 3 & 4 (HMM) |
 
 ## 2. Cấu trúc thư mục
 - `src/`: Chứa toàn bộ mã nguồn (io_data, segment, features, evaluate...)
