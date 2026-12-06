@@ -1,8 +1,8 @@
 # Đồ án cuối kỳ: Phân tích phổ và nhận dạng tiếng nói
 
-**Tên học phần:** Phân tích phổ và nhận dạng tiếng nói (K23KTMT)
-**Lớp HP:** [Điền tên lớp của bạn vào đây, VD: K23KTMT-A]
-**Tên đề tài:** Nhận dạng nguyên âm và từ đơn không phụ thuộc người nói
+**Tên lớp học phần: Xử lý tiếng nói**
+**Mã lớp học phần:1021693.2610.23.14** 
+**Tên đề tài:Nhận dạng nguyên âm và từ đơn không phụ thuộc người nói** 
 
 ## 1. Danh sách thành viên nhóm
 | STT | Họ và Tên | MSSV | GitHub ID | Phân công công việc |
