@@ -1,6 +1,6 @@
 # data
-data/
-*.wav
+#data/
+#*.wav
 
 # python
 __pycache__/
