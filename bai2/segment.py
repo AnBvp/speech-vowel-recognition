@@ -1,40 +1,54 @@
 import numpy as np
+import soundfile as sf
+
+from math import gcd
+from scipy.signal import resample_poly
+
+FS = 16000
+EPS = 1e-8
 
 
-def segment_audio(y, sr, frame_ms=25,
-                  shift_ms=10, ratio=0.05):
+def read_audio(path):
+    x, fs = sf.read(path, always_2d=True)
+    x = x.mean(axis=1)
 
-    frame_len = int(sr * frame_ms / 1000)
-    frame_shift = int(sr * shift_ms / 1000)
+    if len(x) == 0 or not np.isfinite(x).all():
+        raise ValueError(f"Invalid audio: {path}")
 
-    starts = np.arange(
-        0, len(y) - frame_len + 1, frame_shift
+    if fs != FS:
+        g = gcd(fs, FS)
+        x = resample_poly(x, FS // g, fs // g)
+
+    if np.max(np.abs(x)) < EPS:
+        raise ValueError(f"Silent audio: {path}")
+
+    return x
+
+
+def stable_region(x):
+    win = min(len(x), int(0.01 * FS))
+
+    energy = np.convolve(
+        x ** 2,
+        np.ones(win) / win,
+        mode="same"
     )
 
-    if len(starts) == 0:
-        raise ValueError("Tin hieu qua ngan")
+    indices = np.flatnonzero(
+        energy >= 0.01 * energy.max()
+    )
 
-    ste = np.array([
-        np.sum(y[i:i + frame_len] ** 2)
-        for i in starts
-    ])
+    start = indices[0]
+    end = indices[-1] + 1
 
-    threshold = ratio * np.max(ste)
-    active = np.where(ste > threshold)[0]
+    quarter = (end - start) // 4
 
-    if len(active) == 0:
-        raise ValueError("Khong tim thay nguyen am")
+    start += quarter
+    end -= quarter
 
-    start = starts[active[0]]
-    end = starts[active[-1]] + frame_len
-
-    return start, end, ste, starts, threshold
+    return start, end
 
 
-def stable_region(start, end):
-    length = end - start
-
-    s1 = start + length // 3
-    s2 = start + 2 * length // 3
-
-    return s1, s2
+def extract_stable(x):
+    start, end = stable_region(x)
+    return x[start:end]
