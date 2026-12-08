@@ -1,73 +1,141 @@
 import numpy as np
-from sklearn.cluster import KMeans
-from features_mfcc import mean_mfcc
+
+from sklearn.cluster import KMeans, kmeans_plusplus
+
+from features_mfcc import fit_normalization, normalize
+
+LABELS = list("aeiou")
 
 
-VOWELS = ["a", "e", "i", "o", "u"]
-
-
-def train_basic(train_data):
-    templates = {}
-
-    for vowel in VOWELS:
-
-        vectors = [
-            mean_mfcc(features)
-            for label, features in train_data
-            if label == vowel
-        ]
-
-        templates[vowel] = np.array([
-            np.mean(vectors, axis=0)
-        ])
-
-    return templates
-
-
-def train_kmeans(train_data, k):
-    templates = {}
-
-    for vowel in VOWELS:
-
-        frames = [
-            features
-            for label, features in train_data
-            if label == vowel
-        ]
-
-        X = np.vstack(frames)
-
-        model = KMeans(
+def initialize_centers(X, k, method, seed):
+    if method == "k-means++":
+        centers, _ = kmeans_plusplus(
+            X,
             n_clusters=k,
-            random_state=42,
-            n_init=10
+            random_state=seed
+        )
+    else:
+        rng = np.random.RandomState(seed)
+
+        indices = rng.choice(
+            len(X), k, replace=False
         )
 
-        model.fit(X)
+        centers = X[indices]
 
-        templates[vowel] = model.cluster_centers_
-
-    return templates
+    return centers.copy()
 
 
-def euclidean(x, y):
-    return np.sqrt(np.sum((x - y) ** 2))
+def train_kmeans(X, k, method="random", seed=42):
+    initial = initialize_centers(
+        X, k, method, seed
+    )
+
+    model = KMeans(
+        n_clusters=k,
+        init=initial,
+        n_init=1,
+        random_state=seed,
+        max_iter=300
+    )
+
+    model.fit(X)
+
+    return model, initial
 
 
-def predict(features, templates):
-    vector = mean_mfcc(features)
+def euclidean(X, centers):
+    diff = X[:, None, :] - centers[None, :, :]
 
-    min_distance = float("inf")
-    predicted = None
+    return np.sqrt(
+        np.sum(diff ** 2, axis=2)
+    )
 
-    for vowel, centers in templates.items():
 
-        for center in centers:
+def weighted_euclidean(X, centers, weights):
+    diff = X[:, None, :] - centers[None, :, :]
 
-            distance = euclidean(vector, center)
+    return np.sqrt(
+        np.sum(diff ** 2 * weights, axis=2)
+    )
 
-            if distance < min_distance:
-                min_distance = distance
-                predicted = vowel
 
-    return predicted, min_distance
+def train_model(X, Y, config, k=5, seed=42):
+    n_mfcc, frame_ms, zscore, init, weighted = config
+
+    A = X[:, :n_mfcc].copy()
+
+    mean, std = fit_normalization(A)
+
+    if zscore:
+        A = normalize(A, mean, std)
+
+    centers = []
+    initial_centers = []
+    labels = []
+
+    sse = 0
+    iterations = 0
+
+    for vowel in LABELS:
+        C = A[Y == vowel]
+
+        if len(C) < k:
+            raise ValueError(
+                f"Not enough samples: /{vowel}/, K={k}"
+            )
+
+        model, initial = train_kmeans(
+            C, k, init, seed
+        )
+
+        centers.extend(model.cluster_centers_)
+        initial_centers.extend(initial)
+        labels.extend([vowel] * k)
+
+        sse += model.inertia_
+        iterations += model.n_iter_
+
+    weights = 1 / std ** 2
+
+    return {
+        "config": config,
+        "centers": np.array(centers),
+        "initial_centers": np.array(initial_centers),
+        "labels": np.array(labels),
+        "mean": mean,
+        "std": std,
+        "weights": weights,
+        "sse": sse,
+        "iterations": iterations
+    }
+
+
+def predict(X, model):
+    n_mfcc, frame_ms, zscore, init, weighted = (
+        model["config"]
+    )
+
+    B = X[:, :n_mfcc].copy()
+
+    if zscore:
+        B = normalize(
+            B, model["mean"], model["std"]
+        )
+
+    if weighted:
+        distances = weighted_euclidean(
+            B,
+            model["centers"],
+            model["weights"]
+        )
+    else:
+        distances = euclidean(
+            B, model["centers"]
+        )
+
+    predictions = model["labels"][
+        distances.argmin(axis=1)
+    ]
+
+    return predictions, distances
