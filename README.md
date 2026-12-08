@@ -25,7 +25,8 @@
    pip install -r requirements.txt
    ```
 
-2. Đặt dữ liệu vào thư mục `data/` (hoặc truyền đường dẫn bằng `--data`):
+2. Dataset đã có sẵn trong thư mục `data/` của repo (chương trình đọc mặc định từ đây;
+   muốn dùng thư mục khác thì truyền `--data <đường dẫn>`):
    ```text
    data/
    ├── NguyenAmHuanLuyen-16k/<MãNgườiNói>/{a,e,i,o,u}.wav
@@ -34,14 +35,15 @@
 
 3. Bài 3 – Nhận dạng nguyên âm bằng MFCC + GMM-HMM:
    ```bash
-   python test_bai3.py --data data --out results/bai3 --folds 5
+   python test_bai3.py
    ```
    Chương trình dò lưới 27 bộ {N_MFCC ∈ 13/26/39, nStates ∈ 3/4/5, nMixes ∈ 1/2/3}
    bằng 5-fold cross-validation chia theo người nói, huấn luyện lại mô hình tối ưu trên
    toàn bộ tập huấn luyện rồi kiểm thử. Kết quả lưu trong `results/bai3/`:
-   - `grid_cv.csv`, `grid_cv.png`: độ chính xác CV theo từng bộ siêu tham số
-   - `em_loglik.png`: hội tụ log-likelihood của EM cho HMM mỗi nguyên âm
-   - `test_predictions.csv`: nhãn dự đoán, Đúng/Sai và log-likelihood từng file test
-   - `confusion_matrix.png`: ma trận nhầm lẫn (xanh: đúng nhiều nhất, đỏ: sai nhiều nhất)
-   - `viterbi_5_samples.png`: chuỗi trạng thái Viterbi trên 5 mẫu test ngẫu nhiên
-   - `pca_2d.png`: 5 nguyên âm trên không gian 2D (PCA)
+   - `grid_cv.csv`, `1_grid_cv.png`: do chinh xac CV theo tung bo sieu tham so
+   - `2_em_loglik.png`: hoi tu log-likelihood cua EM
+   - `3_gmm_states.png`: tam cac trang thai GMM qua cac vong EM
+   - `test_predictions.csv`: nhan du doan, Dung/Sai cua tung file test
+   - `4_confusion_matrix.png`: ma tran nham lan
+   - `5_viterbi.png`: chuoi trang thai Viterbi tren 5 mau test ngau nhien
+   - `6_pca_2d.png`: 5 nguyen am tren khong gian 2D
