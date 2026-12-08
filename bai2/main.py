@@ -1,213 +1,532 @@
+import argparse
+import numpy as np
+
 from pathlib import Path
-from collections import Counter
+from threadpoolctl import threadpool_limits
 
-from io_data import get_audio_files, load_audio
-from segment import segment_audio, stable_region
-from features_mfcc import extract_mfcc
-from recognition import train_basic, train_kmeans, VOWELS
-from evaluate import evaluate, save_csv
+from features_mfcc import MFCC_VALUES, FRAME_VALUES
 
-from visualization import (
-    plot_segment,
-    plot_templates,
-    plot_accuracy,
-    plot_confusion_matrix,
-    plot_mfcc_2d
+from recognition import train_model, predict, LABELS
+
+from evaluate import (
+    load_dataset,
+    extract_dataset,
+    create_scorer,
+    accuracy,
+    save_csv
 )
 
+from visualization import (
+    plot_signal,
+    plot_spectrum,
+    plot_mfcc_steps,
+    plot_mfcc_comparison,
+    plot_normalization,
+    plot_kmeans_comparison,
+    plot_weights,
+    plot_distances,
+    plot_survey,
+    plot_initialization,
+    plot_comparison,
+    plot_confusion_pair
+)
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[1]
 
-TRAIN_DIR = ROOT / "data/NguyenAmHuanLuyen-16k"
-TEST_DIR = ROOT / "data/NguyenAmKiemThu-16k"
+TRAIN_DIR = ROOT / "data" / "NguyenAmHuanLuyen-16k"
+TEST_DIR = ROOT / "data" / "NguyenAmKiemThu-16k"
 
-OUT = ROOT / "bai2/results"
+RESULT_DIR = ROOT / "bai2" / "results" / "advanced"
+
+BASELINE = (13, 25, False, "random", False)
 
 
-def read_dataset(folder, name, visualize=False):
+def change(config, index, value):
+    result = list(config)
+    result[index] = value
 
-    paths, labels = get_audio_files(folder)
-
-    if not paths:
-        raise ValueError(f"Khong tim thay du lieu: {folder}")
-
-    if set(labels) != set(VOWELS):
-        raise ValueError(f"Dataset thieu nhan: {folder}")
-
-    data = []
-    segment_rows = []
-    plotted = set()
-
-    for path, label in zip(paths, labels):
-
-        y, sr = load_audio(path)
-
-        start, end, ste, starts, threshold = segment_audio(
-            y, sr
-        )
-
-        s1, s2 = stable_region(start, end)
-
-        features = extract_mfcc(y[s1:s2], sr)
-
-        relative_path = str(
-            Path(path).relative_to(ROOT / "data")
-        )
-
-        data.append((
-            relative_path,
-            label,
-            features
-        ))
-
-        segment_rows.append([
-            relative_path,
-            label,
-            start / sr,
-            end / sr,
-            s1 / sr,
-            s2 / sr,
-            len(features)
-        ])
-
-        if visualize and label not in plotted:
-
-            plot_segment(
-                y, sr, start, end,
-                ste, starts, threshold,
-                OUT / f"segment_{label}.png"
-            )
-
-            plotted.add(label)
-
-    save_csv(
-        OUT / f"segments_{name}.csv",
-        [
-            "File", "Label",
-            "Start", "End",
-            "Stable start", "Stable end",
-            "Number of frames"
-        ],
-        segment_rows
-    )
-
-    print("\nDataset:", folder.name)
-    print("So luong file:", len(data))
-    print("Phan bo nhan:", dict(Counter(labels)))
-
-    return data
+    return tuple(result)
 
 
 def main():
+    parser = argparse.ArgumentParser()
 
-    OUT.mkdir(parents=True, exist_ok=True)
-
-    print("===== BT2: MFCC + K-MEANS =====")
-
-    train_records = read_dataset(
-        TRAIN_DIR, "train", visualize=True
+    parser.add_argument(
+        "--k", type=int,
+        default=5,
+        choices=[2, 3, 4, 5]
     )
 
-    test_records = read_dataset(
-        TEST_DIR, "test"
+    parser.add_argument(
+        "--test",
+        action="store_true"
     )
 
-    train_data = [
-        (label, features)
-        for path, label, features in train_records
+    args = parser.parse_args()
+
+    K = args.k
+
+    out = RESULT_DIR / f"K_{K}"
+
+    figures = out / "figures"
+    tables = out / "tables"
+
+    figures.mkdir(
+        parents=True, exist_ok=True
+    )
+
+    tables.mkdir(
+        parents=True, exist_ok=True
+    )
+
+    print("=" * 65)
+    print("ADVANCED VOWEL RECOGNITION")
+    print("=" * 65)
+
+    print("TRAIN:", TRAIN_DIR)
+    print("TEST :", TEST_DIR)
+    print("K    :", K)
+
+    train_records = load_dataset(TRAIN_DIR)
+
+    print(
+        "\nTraining files:",
+        len(train_records)
+    )
+
+    print("\nExtracting TRAIN features...")
+
+    X, Y, G = extract_dataset(
+        train_records,
+        FRAME_VALUES
+    )
+
+    print("Training speakers:", len(set(G)))
+
+    for v in LABELS:
+        print(
+            f"/{v}/:",
+            np.sum(Y == v)
+        )
+
+    score, cache = create_scorer(
+        X, Y, G, K
+    )
+
+    def choose(configs):
+        return max(
+            configs,
+            key=lambda c: score(c)["accuracy"]
+        )
+
+    def show_result(name, config):
+        result = score(config)
+
+        print(
+            f"{name:25s} | "
+            f"Accuracy: {result['accuracy']:6.2f}% | "
+            f"STD: {result['std']:.2f}",
+            flush=True
+        )
+
+    # TN0: Baseline
+
+    print("\nTN0 - Baseline")
+
+    show_result("Baseline", BASELINE)
+
+    # TN1: MFCC count
+
+    print("\nTN1 - MFCC count")
+
+    mfcc_configs = []
+
+    for n in MFCC_VALUES:
+        c = change(BASELINE, 0, n)
+
+        mfcc_configs.append(c)
+
+        show_result(f"MFCC = {n}", c)
+
+    best_mfcc = choose(
+        [BASELINE] + mfcc_configs
+    )
+
+    # TN2: Z-score
+
+    print("\nTN2 - Z-score normalization")
+
+    norm = change(BASELINE, 2, True)
+
+    show_result("Before normalization", BASELINE)
+    show_result("After normalization", norm)
+
+    # TN3: K-means++
+
+    print("\nTN3 - K-means initialization")
+
+    plus = change(
+        BASELINE, 3, "k-means++"
+    )
+
+    show_result("Random", BASELINE)
+    show_result("K-means++", plus)
+
+    # TN4: Weighted Euclidean
+
+    print("\nTN4 - Weighted Euclidean")
+
+    weighted = change(
+        BASELINE, 4, True
+    )
+
+    show_result("Euclidean", BASELINE)
+
+    show_result(
+        "Weighted Euclidean", weighted
+    )
+
+    # TN5: Frame length
+
+    print("\nTN5 - Frame length")
+
+    frame_configs = []
+
+    for ms in FRAME_VALUES:
+        c = change(BASELINE, 1, ms)
+
+        frame_configs.append(c)
+
+        show_result(f"Frame = {ms} ms", c)
+
+    best_frame = choose(
+        [BASELINE] + frame_configs
+    )
+
+    # TN6: Combined
+
+    print("\nTN6 - Combined improvements")
+
+    combined_configs = []
+
+    for n in sorted({13, best_mfcc[0]}):
+        for ms in sorted({25, best_frame[1]}):
+            for init in ["random", "k-means++"]:
+                for z, w in [
+                    (False, False),
+                    (True, False),
+                    (False, True)
+                ]:
+                    c = (n, ms, z, init, w)
+
+                    combined_configs.append(c)
+
+    best = choose(
+        [BASELINE] + combined_configs
+    )
+
+    show_result("Best combined", best)
+
+    experiments = [
+        ("TN0", "Baseline", BASELINE),
+        ("TN1", "MFCC count", best_mfcc),
+        ("TN2", "Z-score", norm),
+        ("TN3", "K-means++", plus),
+        ("TN4", "Weighted Euclidean", weighted),
+        ("TN5", "Frame length", best_frame),
+        ("TN6", "Combined", best)
     ]
 
-    scores = []
-    models = {}
-    matrices = {}
+    # TEST chỉ sử dụng sau khi chọn cấu hình
 
-    for k in range(1, 6):
+    test_records = None
+    TX = None
+    TY = None
 
-        if k == 1:
-            templates = train_basic(train_data)
-        else:
-            templates = train_kmeans(train_data, k)
+    if args.test:
+        test_records = load_dataset(TEST_DIR)
 
-        accuracy, cm, results = evaluate(
-            test_records, templates
+        test_speakers = {
+            r["speaker"]
+            for r in test_records
+        }
+
+        if set(G) & test_speakers:
+            raise ValueError(
+                "TRAIN and TEST speaker IDs overlap"
+            )
+
+        print(
+            "\nTest files:",
+            len(test_records)
         )
 
-        scores.append((k, accuracy))
-        models[k] = templates
-        matrices[k] = cm
+        print("\nExtracting TEST features...")
 
+        TX, TY, TG = extract_dataset(
+            test_records,
+            FRAME_VALUES
+        )
+
+    # Comparison table
+
+    rows = []
+    prediction_rows = []
+
+    predictions = {}
+
+    base_accuracy = score(
+        BASELINE
+    )["accuracy"]
+
+    print("\n" + "=" * 75)
+    print("FINAL COMPARISON")
+    print("=" * 75)
+
+    print(
+        f"{'Method':25s}"
+        f"{'CV (%)':>10s}"
+        f"{'Delta':>10s}"
+        f"{'TEST (%)':>12s}"
+    )
+
+    for code, name, config in experiments:
+        n, ms, z, init, w = config
+
+        result = score(config)
+
+        row = {
+            "experiment": code,
+            "method": name,
+            "k": K,
+            "n_mfcc": n,
+            "frame_ms": ms,
+            "zscore": z,
+            "initialization": init,
+            "weighted": w,
+            "cv_accuracy": round(
+                result["accuracy"], 4
+            ),
+            "cv_std": round(
+                result["std"], 4
+            ),
+            "delta_pp": round(
+                result["accuracy"] - base_accuracy,
+                4
+            ),
+            "test_accuracy": ""
+        }
+
+        if TX is not None:
+            model = train_model(
+                X[ms],
+                Y,
+                config,
+                K,
+                seed=42
+            )
+
+            pred, _ = predict(
+                TX[ms], model
+            )
+
+            predictions[code] = pred
+
+            row["test_accuracy"] = round(
+                accuracy(TY, pred), 4
+            )
+
+            for record, p in zip(
+                test_records, pred
+            ):
+                prediction_rows.append({
+                    "experiment": code,
+                    "file": str(
+                        record["path"].relative_to(
+                            TEST_DIR
+                        )
+                    ),
+                    "speaker": record["speaker"],
+                    "actual": record["label"],
+                    "predicted": p,
+                    "correct": record["label"] == p
+                })
+
+        rows.append(row)
+
+        test_text = (
+            f"{row['test_accuracy']:.2f}"
+            if row["test_accuracy"] != ""
+            else "-"
+        )
+
+        print(
+            f"{code + ' ' + name:25s}"
+            f"{row['cv_accuracy']:10.2f}"
+            f"{row['delta_pp']:+10.2f}"
+            f"{test_text:>12s}"
+        )
+
+    save_csv(
+        tables / "comparison.csv",
+        rows
+    )
+
+    if prediction_rows:
         save_csv(
-            OUT / f"predictions_k{k}.csv",
-            [
-                "File", "True label",
-                "Predicted label", "Correct",
-                "Distance"
-            ],
-            results
+            tables / "test_predictions.csv",
+            prediction_rows
         )
 
-        correct = sum(row[3] for row in results)
+    # Save survey results
 
-        print(f"\nK = {k}")
-        print(f"Correct: {correct}/{len(results)}")
-        print(f"Accuracy: {accuracy:.2f}%")
+    survey_rows = []
 
-    best_k, best_acc = max(
-        scores[1:],
-        key=lambda item: item[1]
-    )
-
-    best_cm = matrices[best_k]
-
-    print("\n===== FINAL RESULT =====")
-
-    for k, accuracy in scores:
-        print(f"K = {k}: {accuracy:.2f}%")
-
-    print("\nBest K among 2-5:", best_k)
-    print(f"Best accuracy: {best_acc:.2f}%")
-    print("Confusion Matrix:")
-    print(best_cm)
+    for c, result in cache.items():
+        survey_rows.append({
+            "n_mfcc": c[0],
+            "frame_ms": c[1],
+            "zscore": c[2],
+            "initialization": c[3],
+            "weighted": c[4],
+            "accuracy": result["accuracy"],
+            "std": result["std"],
+            "sse": result["sse"],
+            "iterations": result["iterations"]
+        })
 
     save_csv(
-        OUT / "accuracy.csv",
-        ["K", "Accuracy (%)"],
-        scores
+        tables / "parameter_survey.csv",
+        survey_rows
     )
 
+    init_rows = []
+
+    for c in [BASELINE, plus]:
+        result = score(c)
+
+        init_rows.append({
+            "initialization": c[3],
+            "accuracy": result["accuracy"],
+            "std": result["std"],
+            "sse": result["sse"],
+            "iterations": result["iterations"]
+        })
+
     save_csv(
-        OUT / "confusion_matrix.csv",
-        ["True/Predicted"] + VOWELS,
+        tables / "initialization.csv",
+        init_rows
+    )
+
+    # Intermediate figures
+
+    print("\nSaving intermediate figures...")
+
+    for v in LABELS:
+        record = next(
+            r for r in train_records
+            if r["label"] == v
+        )
+
+        plot_signal(record, figures)
+
+        plot_spectrum(record, figures)
+
+        plot_mfcc_steps(record, figures)
+
+        plot_mfcc_comparison(
+            record,
+            best_mfcc[0],
+            figures
+        )
+
+    # TN1 figures
+
+    plot_survey(
+        MFCC_VALUES,
         [
-            [vowel] + list(row)
-            for vowel, row in zip(VOWELS, best_cm)
-        ]
+            score(c)["accuracy"]
+            for c in mfcc_configs
+        ],
+        "Number of MFCC coefficients",
+        "TN1_mfcc_survey",
+        figures
     )
 
-    plot_templates(
-        models[1],
-        OUT / "mfcc_templates.png"
+    # TN2 figures
+
+    plot_normalization(
+        X[25], Y, figures
     )
 
-    plot_accuracy(
-        scores,
-        OUT / "accuracy.png"
+    # TN3 figures
+
+    plot_kmeans_comparison(
+        X[25], Y, K, figures
     )
 
-    plot_confusion_matrix(
-        best_cm,
-        best_k,
-        OUT / "confusion_matrix.png"
+    plot_initialization(
+        score(BASELINE),
+        score(plus),
+        figures
     )
 
-    plot_mfcc_2d(
-        train_data,
-        models[best_k],
-        OUT / "mfcc_2d.png"
+    # TN4 figures
+
+    plot_weights(
+        X[25], figures
     )
 
-    print("\nResults saved to:", OUT)
+    if TX is not None:
+        plot_distances(
+            X[25],
+            Y,
+            TX[25],
+            TY,
+            K,
+            figures
+        )
+
+    # TN5 figures
+
+    plot_survey(
+        FRAME_VALUES,
+        [
+            score(c)["accuracy"]
+            for c in frame_configs
+        ],
+        "Frame length (ms)",
+        "TN5_frame_survey",
+        figures
+    )
+
+    # TN6 figures
+
+    plot_comparison(rows, figures)
+
+    if TY is not None:
+        plot_confusion_pair(
+            TY,
+            predictions["TN0"],
+            predictions["TN6"],
+            figures
+        )
+
+    print("\nBest configuration:")
+
+    print("MFCC        :", best[0])
+    print("Frame length:", best[1], "ms")
+    print("Z-score     :", best[2])
+    print("K-means init:", best[3])
+    print("Weighted    :", best[4])
+
+    print("\nResults saved to:")
+
+    print(out.resolve())
+
+    print("\nDONE!")
 
 
 if __name__ == "__main__":
-    main()
+    with threadpool_limits(limits=1):
+        main()
