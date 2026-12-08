@@ -79,12 +79,16 @@ def segment_vowel(y, sr=SR, thr=0.08, min_sil_frames=5):
 
 _feat_cache = {}
 
-def extract_features(path, n_mfcc_total=39, use_middle_third=False):
+def extract_features(path, n_mfcc_total=39, use_middle_third=False, cmn=False):
     """Trả về ma trận đặc trưng kích thước (T khung, n_mfcc_total).
     13 = MFCC tĩnh; 26 = + delta (đặc trưng động bậc 1);
-    39 = + delta-delta (bậc 2). Có chuẩn hoá trung bình cepstral (CMN)
+    39 = + delta-delta (bậc 2).
+    cmn=True: chuẩn hoá trung bình cepstral (CMN) theo từng file. Mặc định TẮT vì
+    mỗi file chỉ chứa 1 nguyên âm -> trung bình MFCC của file chính là đường bao
+    phổ của nguyên âm, trừ đi sẽ làm mất thông tin phân biệt (CV giảm rõ rệt).
+    (Mô tả cũ:) Có chuẩn hoá trung bình cepstral (CMN)
     theo từng file để giảm ảnh hưởng của người nói / kênh thu."""
-    key = (path, n_mfcc_total, use_middle_third)
+    key = (path, n_mfcc_total, use_middle_third, cmn)
     if key in _feat_cache:
         return _feat_cache[key]
     y, _ = librosa.load(path, sr=SR)
@@ -104,6 +108,133 @@ def extract_features(path, n_mfcc_total=39, use_middle_third=False):
     if n_mfcc_total >= 39:
         feats.append(librosa.feature.delta(mfcc, width=w, order=2, mode="nearest"))
     X = np.vstack(feats).T                        # (T, D)
-    X = X - X.mean(axis=0, keepdims=True)         # CMN
+    if cmn:
+        X = X - X.mean(axis=0, keepdims=True)     # CMN
     _feat_cache[key] = X
     return X
+
+# ============================================================
+# Huấn luyện / nhận dạng bằng GMM-HMM (Bài 3)
+# ============================================================
+from hmmlearn.base import ConvergenceMonitor
+
+
+class FullHistoryMonitor(ConvergenceMonitor):
+    """Giống ConvergenceMonitor nhưng lưu lại log-likelihood của MỌI vòng lặp EM
+    (mặc định hmmlearn chỉ giữ 2 giá trị cuối) để vẽ đường hội tụ."""
+
+    def _reset(self):
+        super()._reset()
+        self.full_history = []
+
+    def report(self, log_prob):
+        self.full_history.append(log_prob)
+        super().report(log_prob)
+
+
+def make_model(n_states, n_mix, seed=SEED):
+    """GMM-HMM trái-phải (left-to-right), hiệp phương sai đường chéo (diag).
+    - Bắt đầu luôn ở trạng thái 0; mỗi trạng thái chỉ ở lại hoặc sang trạng thái kế.
+    - Các phần tử 0 của startprob/transmat luôn là 0 qua các vòng lặp Baum-Welch
+      nên cấu trúc trái-phải được giữ nguyên.
+    - Tham số phát xạ (means/covars/weights) KHÔNG để hmmlearn tự khởi tạo
+      (init_params=""), mà khởi tạo bằng init_uniform_segmentation()."""
+    model = hmm.GMMHMM(n_components=n_states, n_mix=n_mix, covariance_type="diag",
+                       n_iter=N_ITER, tol=TOL, random_state=seed,
+                       init_params="", params="stmcw")
+    start = np.zeros(n_states); start[0] = 1.0
+    trans = np.zeros((n_states, n_states))
+    for i in range(n_states):
+        if i == n_states - 1:
+            trans[i, i] = 1.0
+        else:
+            trans[i, i] = trans[i, i + 1] = 0.5
+    model.startprob_, model.transmat_ = start, trans
+    model.monitor_ = FullHistoryMonitor(TOL, N_ITER, False)
+    return model
+
+
+def init_uniform_segmentation(model, seqs, seed=SEED, var_floor=1e-2):
+    """Khởi tạo 'flat start' theo thời gian: chia đều mỗi chuỗi thành nStates đoạn,
+    khung thuộc đoạn thứ k dùng để khởi tạo GMM của trạng thái k (k-means với
+    nMixes cụm). Nhờ vậy trạng thái k ứng với phần thứ k của nguyên âm, khớp với
+    topo trái-phải (nếu để k-means trên toàn bộ khung, thứ tự trạng thái là ngẫu
+    nhiên -> có trạng thái không bao giờ được dùng và EM dễ suy biến ra NaN)."""
+    from sklearn.cluster import KMeans
+    S, M = model.n_components, model.n_mix
+    D = seqs[0].shape[1]
+    parts = [[] for _ in range(S)]
+    for X in seqs:
+        for k, chunk in enumerate(np.array_split(X, S)):
+            parts[k].append(chunk)
+    gvar = np.vstack(seqs).var(axis=0)
+    means = np.zeros((S, M, D)); covars = np.zeros((S, M, D)); weights = np.zeros((S, M))
+    for k in range(S):
+        F = np.vstack(parts[k])
+        lab = KMeans(M, n_init=5, random_state=seed).fit_predict(F) if M > 1 else np.zeros(len(F), int)
+        for j in range(M):
+            Fj = F[lab == j]
+            if len(Fj) < 2:
+                Fj = F
+            means[k, j] = Fj.mean(axis=0)
+            covars[k, j] = np.maximum(Fj.var(axis=0), var_floor * gvar)
+            weights[k, j] = max(len(Fj), 1)
+        weights[k] /= weights[k].sum()
+    model.means_, model.covars_, model.weights_ = means, covars, weights
+    return model
+
+
+def train_vowel_models(feats_by_vowel, n_states, n_mix, seed=SEED):
+    """feats_by_vowel: {nguyên âm: [ma trận (T, D), ...]} -> {nguyên âm: model đã huấn luyện}."""
+    models = {}
+    for v in VOWELS:
+        seqs = feats_by_vowel[v]
+        X = np.vstack(seqs)
+        lengths = [len(s) for s in seqs]
+        m = init_uniform_segmentation(make_model(n_states, n_mix, seed), seqs, seed)
+        m.fit(X, lengths)
+        # Nếu EM không gán khung nào cho 1 trạng thái, hàng tương ứng của transmat_
+        # thành toàn 0 -> sửa lại thành tự lặp (giữ cấu trúc trái-phải).
+        T = m.transmat_.copy()
+        for i in np.where(T.sum(axis=1) == 0)[0]:
+            T[i, i] = 1.0
+        m.transmat_ = T
+        models[v] = m
+    return models
+
+
+def predict(models, X):
+    """Trả về (nhãn dự đoán, dict log-likelihood của 5 mô hình)."""
+    scores = {v: models[v].score(X) for v in VOWELS}
+    return max(scores, key=scores.get), scores
+
+
+def _group(feats, labels):
+    d = {v: [] for v in VOWELS}
+    for X, lab in zip(feats, labels):
+        d[lab].append(X)
+    return d
+
+
+def _cv_one(feats, labels, train_idx, val_idx, n_states, n_mix):
+    models = train_vowel_models(_group([feats[i] for i in train_idx],
+                                       [labels[i] for i in train_idx]), n_states, n_mix)
+    correct = sum(predict(models, feats[i])[0] == labels[i] for i in val_idx)
+    return correct, len(val_idx)
+
+
+def grid_search_cv(feats_by_dim, labels, speakers, n_splits=5, n_jobs=-1):
+    """k-fold CV chia theo NGƯỜI NÓI (GroupKFold): người nói ở tập validation không
+    xuất hiện ở tập train -> đánh giá đúng tính 'không phụ thuộc người nói'.
+    feats_by_dim: {n_mfcc: [ma trận đặc trưng của từng file]}.
+    Trả về list dict {n_mfcc, n_states, n_mix, acc}."""
+    folds = list(GroupKFold(n_splits=n_splits).split(labels, labels, groups=speakers))
+    combos = [(d, s, m) for d in GRID_N_MFCC for s in GRID_N_STATES for m in GRID_N_MIXES]
+    jobs = [(c, tr, va) for c in combos for tr, va in folds]
+    out = Parallel(n_jobs=n_jobs)(
+        delayed(_cv_one)(feats_by_dim[c[0]], labels, tr, va, c[1], c[2]) for c, tr, va in jobs)
+    res = {}
+    for (c, _, _), (corr, n) in zip(jobs, out):
+        a = res.setdefault(c, [0, 0]); a[0] += corr; a[1] += n
+    return [dict(n_mfcc=c[0], n_states=c[1], n_mix=c[2], acc=v[0] / v[1])
+            for c, v in res.items()]
