@@ -6,6 +6,8 @@ from features_mfcc import fit_normalization, normalize
 
 LABELS = list("aeiou")
 
+N_INIT = 10
+
 
 def initialize_centers(X, k, method, seed):
     if method == "k-means++":
@@ -27,21 +29,34 @@ def initialize_centers(X, k, method, seed):
 
 
 def train_kmeans(X, k, method="random", seed=42):
-    initial = initialize_centers(
-        X, k, method, seed
-    )
+    best_model = None
+    best_initial = None
 
-    model = KMeans(
-        n_clusters=k,
-        init=initial,
-        n_init=1,
-        random_state=seed,
-        max_iter=300
-    )
+    for i in range(N_INIT):
+        current_seed = seed + i
 
-    model.fit(X)
+        initial = initialize_centers(
+            X, k, method, current_seed
+        )
 
-    return model, initial
+        model = KMeans(
+            n_clusters=k,
+            init=initial,
+            n_init=1,
+            random_state=current_seed,
+            max_iter=300
+        )
+
+        model.fit(X)
+
+        if (
+            best_model is None
+            or model.inertia_ < best_model.inertia_
+        ):
+            best_model = model
+            best_initial = initial.copy()
+
+    return best_model, best_initial
 
 
 def euclidean(X, centers):
