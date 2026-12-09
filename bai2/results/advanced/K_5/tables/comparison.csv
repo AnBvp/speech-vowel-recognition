@@ -1,8 +1,8 @@
 ﻿experiment,method,k,n_mfcc,frame_ms,zscore,initialization,weighted,cv_accuracy,cv_std,delta_pp,test_accuracy
-TN0,Baseline,5,13,25,False,random,False,77.2857,0.9476,0.0,82.8571
-TN1,MFCC count,5,16,25,False,random,False,78.4286,1.0498,1.1429,77.1429
-TN2,Z-score,5,13,25,True,random,False,85.0,3.0971,7.7143,81.4286
-TN3,K-means++,5,13,25,False,k-means++,False,77.4286,1.069,0.1429,77.1429
-TN4,Weighted Euclidean,5,13,25,False,random,True,83.8571,2.1476,6.5714,85.7143
-TN5,Frame length,5,13,10,False,random,False,78.7143,1.3851,1.4286,81.4286
-TN6,Combined,5,13,25,True,random,False,85.0,3.0971,7.7143,81.4286
+TN0,Baseline,5,13,25,False,random,False,78.2857,0.7284,0.0,
+TN1,MFCC count,5,8,25,False,random,False,82.0,1.0498,3.7143,
+TN2,Z-score,5,13,25,True,random,False,85.2857,0.7284,7.0,
+TN3,K-means++,5,13,25,False,k-means++,False,80.1429,0.9476,1.8571,
+TN4,Weighted Euclidean,5,13,25,False,random,True,84.0,1.5386,5.7143,
+TN5,Frame length,5,13,15,False,random,False,80.2857,0.9689,2.0,
+TN6,Combined,5,13,25,False,k-means++,True,86.0,0.3499,7.7143,
