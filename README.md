@@ -35,6 +35,7 @@
 3. Bài 1 – Nhận dạng nguyên âm dùng đặc trưng FFT:
    ```bash
    python test_bai1.py
+   ```
 
    Chương trình tự động đọc dữ liệu, phân đoạn tín hiệu (cắt khoảng lặng), trích xuất đặc trưng FFT với 3 kích thước (N_FFT = 512, 1024, 2048), tính khoảng cách Euclidean và đánh giá độ chính xác.
    Kết quả và biểu đồ được lưu tự động trong thư mục results/figures/bai1/:
