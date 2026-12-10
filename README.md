@@ -32,8 +32,20 @@
    ├── NguyenAmHuanLuyen-16k/<MãNgườiNói>/{a,e,i,o,u}.wav
    └── NguyenAmKiemThu-16k/<MãNgườiNói>/{a,e,i,o,u}.wav
    ```
+3. Bài 1 – Nhận dạng nguyên âm dùng đặc trưng FFT:
+   ```bash
+   python test_bai1.py
 
-3. Bài 3 – Nhận dạng nguyên âm bằng MFCC + GMM-HMM:
+   Chương trình tự động đọc dữ liệu, phân đoạn tín hiệu (cắt khoảng lặng), trích xuất đặc trưng FFT với 3 kích thước (N_FFT = 512, 1024, 2048), tính khoảng cách Euclidean và đánh giá độ chính xác.
+   Kết quả và biểu đồ được lưu tự động trong thư mục results/figures/bai1/:
+
+   - `segment_result.png`: đồ thị tín hiệu gốc và sau khi cắt khoảng lặng (1/3 đoạn giữa)
+   - `fft_compare.png`: so sánh phổ FFT với 3 kích thước N_FFT
+   - `confusion_matrix_*.png`: ma trận nhầm lẫn cho từng trường hợp N_FFT
+   - `5 Vector FFT.png`: đồ thị 5 vector đặc trưng FFT của 5 nguyên âm
+   - `pca_2d.png`: trực quan hóa 2D không gian đặc trưng FFT bằng PCA
+
+4. Bài 3 – Nhận dạng nguyên âm bằng MFCC + GMM-HMM:
    ```bash
    python test_bai3.py
    ```
