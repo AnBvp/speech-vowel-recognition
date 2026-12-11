@@ -7,6 +7,10 @@ from scipy.signal import resample_poly
 FS = 16000
 EPS = 1e-8
 
+FRAME_LENGTH = 400
+HOP_LENGTH = 160
+ENERGY_THRESHOLD = 0.01
+
 
 def read_audio(path):
     x, fs = sf.read(path, always_2d=True)
@@ -26,29 +30,46 @@ def read_audio(path):
 
 
 def stable_region(x):
-    win = min(len(x), int(0.01 * FS))
-
-    energy = np.convolve(
-        x ** 2,
-        np.ones(win) / win,
-        mode="same"
+    starts = np.arange(
+        0,
+        len(x) - FRAME_LENGTH,
+        HOP_LENGTH
     )
 
-    indices = np.flatnonzero(
-        energy >= 0.01 * energy.max()
+    if len(starts) == 0:
+        return 0, len(x)
+
+    frames = np.array([
+        x[i:i + FRAME_LENGTH]
+        for i in starts
+    ])
+
+    energy = np.sum(frames ** 2, axis=1)
+
+    threshold = ENERGY_THRESHOLD * energy.max()
+
+    active = np.flatnonzero(
+        energy > threshold
     )
 
-    start = indices[0]
-    end = indices[-1] + 1
+    if len(active) == 0:
+        return 0, len(x)
+
+    start = starts[active[0]]
+    end = starts[active[-1]] + FRAME_LENGTH
 
     quarter = (end - start) // 4
 
-    start += quarter
-    end -= quarter
+    stable_start = start + quarter
+    stable_end = end - quarter
 
-    return start, end
+    if stable_end <= stable_start:
+        return int(start), int(end)
+
+    return int(stable_start), int(stable_end)
 
 
 def extract_stable(x):
     start, end = stable_region(x)
+
     return x[start:end]
