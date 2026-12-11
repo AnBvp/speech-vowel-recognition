@@ -32,7 +32,9 @@ from visualization import (
     plot_signal,
     plot_spectrum,
     plot_mfcc_steps,
-    plot_weights
+    plot_weights,
+    plot_training_convergence,
+    plot_distance_comparison
 )
 
 
@@ -449,6 +451,8 @@ def main():
         figures
     )
 
+    plot_training_convergence(train_X, Y, model, best_k, SEED, figures, tables)
+
     # Evaluate test data
 
     if args.test:
@@ -471,6 +475,8 @@ def main():
             TX[FRAME_MS],
             model
         )
+
+        plot_distance_comparison(TX[FRAME_MS], TY, test_records, model, predicted, figures, tables)
 
         test_acc = accuracy(
             TY, predicted

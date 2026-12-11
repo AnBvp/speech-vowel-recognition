@@ -10,7 +10,9 @@ from sklearn.metrics import confusion_matrix
 
 from segment import FS, EPS
 from features_mfcc import mfcc_steps, NFFT
-from recognition import LABELS, train_model, predict
+from recognition import LABELS, train_model, predict, euclidean, weighted_euclidean
+from sklearn.cluster import KMeans
+from evaluate import save_csv, accuracy
 
 
 def save_figure(fig, path):
@@ -680,3 +682,523 @@ def plot_confusion_pair(
     save_figure(
         fig, out / "TN6_confusion_comparison.png"
     )
+
+def calculate_sse(X, centers):
+    distances = (
+        X[:, None, :] - centers[None, :, :]
+    ) ** 2
+
+    return float(
+        distances.sum(axis=2).min(axis=1).sum()
+    )
+
+
+def fit_kmeans(X, initial, iterations):
+    return KMeans(
+        n_clusters=len(initial),
+        init=initial.copy(),
+        n_init=1,
+        max_iter=iterations,
+        random_state=42
+    ).fit(X)
+
+
+def get_history(X, initial, expected):
+    fitted = fit_kmeans(X, initial, 300)
+
+    np.testing.assert_allclose(
+        fitted.cluster_centers_,
+        expected,
+        rtol=1e-6,
+        atol=1e-6
+    )
+
+    history = [initial.copy()]
+
+    for step in range(1, fitted.n_iter_ + 1):
+        model = fit_kmeans(X, initial, step)
+
+        history.append(
+            model.cluster_centers_.copy()
+        )
+
+    history = np.array(history)
+
+    sse = np.array([
+        calculate_sse(X, centers)
+        for centers in history
+    ])
+
+    np.testing.assert_allclose(
+        sse[-1],
+        fitted.inertia_,
+        rtol=1e-6,
+        atol=1e-6
+    )
+
+    return history, sse
+
+
+def collect_history(X, Y, model):
+    histories = {}
+
+    for vowel in LABELS:
+        data = X[Y == vowel]
+        mask = model["labels"] == vowel
+
+        initial = model["initial_centers"][mask]
+        expected = model["centers"][mask]
+
+        history, sse = get_history(
+            data,
+            initial,
+            expected
+        )
+
+        histories[vowel] = {
+            "centers": history,
+            "sse": sse
+        }
+
+    return histories
+
+
+def total_sse(histories):
+    max_length = max(
+        len(item["sse"])
+        for item in histories.values()
+    )
+
+    total = np.zeros(max_length)
+
+    for item in histories.values():
+        sse = item["sse"]
+
+        padded = np.pad(
+            sse,
+            (0, max_length - len(sse)),
+            mode="edge"
+        )
+
+        total += padded
+
+    return total
+
+
+def plot_convergence(random_history, plus_history, figures, tables):
+    fig, axes = plt.subplots(
+        2, 3,
+        figsize=(15, 9)
+    )
+
+    axes = axes.ravel()
+
+    rows = []
+
+    for i, vowel in enumerate(LABELS):
+        ax = axes[i]
+
+        for method, histories in [
+            ("Random", random_history),
+            ("K-means++", plus_history)
+        ]:
+            sse = histories[vowel]["sse"]
+
+            ax.plot(
+                np.arange(len(sse)),
+                sse,
+                marker="o",
+                label=method
+            )
+
+            for step, value in enumerate(sse):
+                rows.append({
+                    "method": method,
+                    "vowel": vowel,
+                    "iteration": step,
+                    "sse": float(value)
+                })
+
+        ax.set_title(f"Vowel /{vowel}/")
+        ax.set_xlabel("Iteration")
+        ax.set_ylabel("SSE")
+        ax.grid(alpha=0.25)
+        ax.legend()
+
+    ax = axes[-1]
+
+    for method, histories in [
+        ("Random", random_history),
+        ("K-means++", plus_history)
+    ]:
+        sse = total_sse(histories)
+
+        ax.plot(
+            np.arange(len(sse)),
+            sse,
+            marker="o",
+            label=method
+        )
+
+        for step, value in enumerate(sse):
+            rows.append({
+                "method": method,
+                "vowel": "all",
+                "iteration": step,
+                "sse": float(value)
+            })
+
+    ax.set_title("Total SSE - all vowels")
+    ax.set_xlabel("Iteration")
+    ax.set_ylabel("Total SSE")
+    ax.grid(alpha=0.25)
+    ax.legend()
+
+    fig.suptitle(
+        "K-means convergence on full training data"
+    )
+
+    save_figure(fig, figures / "sse_convergence.png")
+
+    save_csv(
+        tables / "convergence.csv",
+        rows
+    )
+
+
+def plot_trajectory(X, Y, histories, figures):
+    fig, axes = plt.subplots(
+        2, 3,
+        figsize=(15, 9)
+    )
+
+    axes = axes.ravel()
+
+    for i, vowel in enumerate(LABELS):
+        ax = axes[i]
+
+        points = X[Y == vowel]
+
+        history = histories[vowel]["centers"]
+
+        ax.scatter(
+            points[:, 1],
+            points[:, 2],
+            color="gray",
+            alpha=0.5,
+            label="Training samples"
+        )
+
+        for c in range(history.shape[1]):
+            path = history[:, c, :]
+
+            line, = ax.plot(
+                path[:, 1],
+                path[:, 2],
+                marker="o",
+                linewidth=1.5,
+                label=f"Cluster {c + 1}"
+            )
+
+            color = line.get_color()
+
+            ax.scatter(
+                path[0, 1],
+                path[0, 2],
+                marker="o",
+                s=100,
+                facecolors="none",
+                edgecolors=color,
+                linewidths=2
+            )
+
+            ax.scatter(
+                path[-1, 1],
+                path[-1, 2],
+                marker="X",
+                s=120,
+                color=color,
+                edgecolors="black"
+            )
+
+        ax.set_title(f"Vowel /{vowel}/")
+        ax.set_xlabel("MFCC C1")
+        ax.set_ylabel("MFCC C2")
+        ax.grid(alpha=0.25)
+        ax.legend(fontsize=8)
+
+    axes[-1].axis("off")
+
+    axes[-1].text(
+        0.05,
+        0.7,
+        "Circle: Initial centroid\n"
+        "Line: Centroid trajectory\n"
+        "X: Final centroid",
+        fontsize=12,
+        transform=axes[-1].transAxes
+    )
+
+    fig.suptitle(
+        "K-means++ centroid trajectories"
+    )
+
+    save_figure(
+        fig,
+        figures / "centroid_trajectory.png"
+    )
+
+
+def plot_iterations(X, Y, histories, figures):
+    vowel = "a"
+
+    points = X[Y == vowel]
+
+    history = histories[vowel]["centers"]
+    sse = histories[vowel]["sse"]
+
+    last = len(history) - 1
+
+    stages = sorted({
+        0,
+        last // 2,
+        last
+    })
+
+    fig, axes = plt.subplots(
+        1,
+        len(stages),
+        figsize=(5 * len(stages), 5),
+        sharex=True,
+        sharey=True,
+        squeeze=False
+    )
+
+    for ax, step in zip(axes.ravel(), stages):
+        centers = history[step]
+
+        distances = (
+            points[:, None, :]
+            - centers[None, :, :]
+        ) ** 2
+
+        assigned = distances.sum(axis=2).argmin(axis=1)
+
+        for c in range(history.shape[1]):
+            cluster = points[assigned == c]
+
+            ax.scatter(
+                cluster[:, 1],
+                cluster[:, 2],
+                color=f"C{c}",
+                alpha=0.65
+            )
+
+            ax.scatter(
+                centers[c, 1],
+                centers[c, 2],
+                marker="X",
+                s=150,
+                color=f"C{c}",
+                edgecolors="black"
+            )
+
+        ax.set_title(
+            f"Iteration {step}\n"
+            f"SSE = {sse[step]:.2f}"
+        )
+
+        ax.set_xlabel("MFCC C1")
+        ax.set_ylabel("MFCC C2")
+        ax.grid(alpha=0.25)
+
+    fig.suptitle(
+        "K-means++ clustering stages - vowel /a/"
+    )
+
+    save_figure(
+        fig,
+        figures / "clustering_iterations.png"
+    )
+
+
+def class_distances(distances, labels):
+    return np.array([
+        distances[:, labels == vowel].min(axis=1)
+        for vowel in LABELS
+    ]).T
+
+
+def plot_distance_comparison(X, TY, records, model, predicted, figures, tables):
+    X = X[:, :model["config"][0]]
+
+    before = euclidean(
+        X,
+        model["centers"]
+    )
+
+    after = weighted_euclidean(
+        X,
+        model["centers"],
+        model["weights"]
+    )
+
+    D1 = class_distances(
+        before,
+        model["labels"]
+    )
+
+    D2 = class_distances(
+        after,
+        model["labels"]
+    )
+
+    labels = np.array(LABELS)
+
+    p1 = labels[D1.argmin(axis=1)]
+    p2 = labels[D2.argmin(axis=1)]
+
+    corrected = np.flatnonzero(
+        (p1 != TY) & (p2 == TY)
+    )
+
+    # Chọn một mẫu minh họa tác dụng của trọng số.
+    # Không dùng mẫu này để điều chỉnh mô hình.
+
+    idx = (
+        int(corrected[0])
+        if len(corrected)
+        else 0
+    )
+
+    fig, axes = plt.subplots(
+        1, 2,
+        figsize=(12, 5)
+    )
+
+    for ax, values, pred, title in [
+        (axes[0], D1[idx], p1[idx], "Euclidean"),
+        (axes[1], D2[idx], p2[idx], "Weighted Euclidean")
+    ]:
+        colors = [
+            "green" if v == pred else "steelblue"
+            for v in LABELS
+        ]
+
+        bars = ax.bar(
+            LABELS,
+            values,
+            color=colors
+        )
+
+        ax.bar_label(
+            bars,
+            fmt="%.2f",
+            padding=3
+        )
+
+        ax.set_ylim(
+            0,
+            max(values) * 1.2 + 1e-8
+        )
+
+        ax.set_xlabel("Vowel")
+        ax.set_ylabel("Minimum distance")
+
+        ax.set_title(
+            f"{title}\n"
+            f"Prediction: /{pred}/"
+        )
+
+        ax.grid(axis="y", alpha=0.2)
+
+    speaker = records[idx]["speaker"]
+
+    fig.suptitle(
+        f"Distance comparison - {speaker}"
+        f" - Actual: /{TY[idx]}/"
+    )
+
+    save_figure(
+        fig,
+        figures / "distance_comparison.png"
+    )
+
+    rows = []
+
+    for i, record in enumerate(records):
+        for j, vowel in enumerate(LABELS):
+            rows.append({
+                "speaker": record["speaker"],
+                "actual": TY[i],
+                "candidate": vowel,
+                "euclidean": float(D1[i, j]),
+                "weighted_euclidean": float(D2[i, j])
+            })
+
+    save_csv(
+        tables / "distance_comparison.csv",
+        rows
+    )
+
+    print(
+        "Euclidean TEST:",
+        f"{accuracy(TY, p1):.2f}%"
+    )
+
+    print(
+        "Weighted Euclidean TEST:",
+        f"{accuracy(TY, p2):.2f}%"
+    )
+
+    print(
+        "Illustrative sample:",
+        records[idx]["path"]
+    )
+
+    print(
+        "Corrected samples:",
+        len(corrected)
+    )
+
+    # Kiểm tra kết quả mô hình chính.
+
+
+    np.testing.assert_array_equal(
+        predicted,
+        p2
+    )
+
+    print(
+        "Final correct:",
+        np.sum(predicted == TY),
+        "/",
+        len(TY)
+    )
+
+
+
+def plot_training_convergence(X, Y, model, k, seed, figures, tables):
+    X = X[:, :model["config"][0]]
+
+    config = list(model["config"])
+    config[3] = "random"
+
+    random_model = train_model(X, Y, tuple(config), k, seed)
+
+    random_history = collect_history(X, Y, random_model)
+    plus_history = collect_history(X, Y, model)
+
+    for history, fitted in [(random_history, random_model), (plus_history, model)]:
+        np.testing.assert_allclose(
+            total_sse(history)[-1], fitted["sse"],
+            rtol=1e-6, atol=1e-6
+        )
+
+    plot_convergence(random_history, plus_history, figures, tables)
+    plot_trajectory(X, Y, plus_history, figures)
+    plot_iterations(X, Y, plus_history, figures)
+
+    print("Convergence verification: PASSED")
+    print("Random final SSE:", random_model["sse"])
+    print("K-means++ final SSE:", model["sse"])
