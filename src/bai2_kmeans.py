@@ -2,7 +2,7 @@ import numpy as np
 
 from sklearn.cluster import KMeans, kmeans_plusplus
 
-from features_mfcc import fit_normalization, normalize
+from src.features_mfcc import fit_normalization, normalize
 
 LABELS = list("aeiou")
 

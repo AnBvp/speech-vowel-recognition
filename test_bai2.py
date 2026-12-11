@@ -10,16 +10,16 @@ from pathlib import Path
 from threadpoolctl import threadpool_limits
 from sklearn.metrics import confusion_matrix
 
-from segment import FS
+from src.bai2_segment import FS
 
-from recognition import (
+from src.bai2_kmeans import (
     LABELS,
     N_INIT,
     train_model,
     predict
 )
 
-from evaluate import (
+from src.bai2_evaluate import (
     load_dataset,
     extract_dataset,
     create_scorer,
@@ -27,7 +27,7 @@ from evaluate import (
     save_csv
 )
 
-from visualization import (
+from src.bai2_plots import (
     save_figure,
     plot_signal,
     plot_spectrum,
@@ -38,12 +38,10 @@ from visualization import (
 )
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 
-TRAIN_DIR = ROOT / "data" / "NguyenAmHuanLuyen-16k"
-TEST_DIR = ROOT / "data" / "NguyenAmKiemThu-16k"
 
-RESULT_DIR = ROOT / "bai2" / "results" / "final"
+RESULT_DIR = ROOT / "results" / "bai2"
 
 N_MFCC = 13
 FRAME_MS = 25
@@ -258,16 +256,15 @@ def plot_confusion(Y, predicted, out):
 def main():
     parser = argparse.ArgumentParser()
 
-    parser.add_argument(
-        "--test",
-        action="store_true"
-    )
+    parser.add_argument("--cv-only", action="store_true")
+    parser.add_argument("--data", type=Path, default=ROOT / "data")
 
     args = parser.parse_args()
 
-    out = RESULT_DIR / (
-        "with_test" if args.test else "cv"
-    )
+    train_dir = args.data / "NguyenAmHuanLuyen-16k"
+    test_dir = args.data / "NguyenAmKiemThu-16k"
+
+    out = RESULT_DIR / "cv" if args.cv_only else RESULT_DIR
 
     figures = out / "figures"
     tables = out / "tables"
@@ -294,7 +291,7 @@ def main():
 
     # Load training data
 
-    train_records = load_dataset(TRAIN_DIR)
+    train_records = load_dataset(train_dir)
 
     X, Y, G = extract_dataset(
         train_records,
@@ -455,11 +452,11 @@ def main():
 
     # Evaluate test data
 
-    if args.test:
+    if not args.cv_only:
         print("\nTEST EVALUATION")
         print("-" * 65)
 
-        test_records = load_dataset(TEST_DIR)
+        test_records = load_dataset(test_dir)
 
         TX, TY, TG = extract_dataset(
             test_records,
@@ -505,7 +502,7 @@ def main():
             prediction_rows.append({
                 "file": str(
                     record["path"].relative_to(
-                        TEST_DIR
+                        test_dir
                     )
                 ),
                 "speaker": record["speaker"],

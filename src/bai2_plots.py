@@ -8,11 +8,11 @@ import matplotlib.pyplot as plt
 from sklearn.decomposition import PCA
 from sklearn.metrics import confusion_matrix
 
-from segment import FS, EPS
-from features_mfcc import mfcc_steps, NFFT
-from recognition import LABELS, train_model, predict, euclidean, weighted_euclidean
+from src.bai2_segment import FS, EPS
+from src.features_mfcc import mfcc_steps, NFFT
+from src.bai2_kmeans import LABELS, train_model, predict, euclidean, weighted_euclidean
 from sklearn.cluster import KMeans
-from evaluate import save_csv, accuracy
+from src.bai2_evaluate import save_csv, accuracy
 
 
 def save_figure(fig, path):

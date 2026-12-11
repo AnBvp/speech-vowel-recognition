@@ -5,9 +5,9 @@ import numpy as np
 from pathlib import Path
 from sklearn.model_selection import GroupKFold
 
-from segment import read_audio, stable_region
-from features_mfcc import extract_mfcc
-from recognition import train_model, predict, LABELS
+from src.bai2_segment import read_audio, stable_region
+from src.features_mfcc import extract_mfcc
+from src.bai2_kmeans import train_model, predict, LABELS
 
 SEEDS = [42, 43, 44, 45, 46]
 

@@ -8,20 +8,20 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 from threadpoolctl import threadpool_limits
 
-from segment import FS
-from recognition import N_INIT, LABELS
-from evaluate import (
+from src.bai2_segment import FS
+from src.bai2_kmeans import N_INIT, LABELS
+from src.bai2_evaluate import (
     load_dataset,
     extract_dataset,
     create_scorer,
     save_csv
 )
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 
 TRAIN_DIR = ROOT / "data" / "NguyenAmHuanLuyen-16k"
 
-OUT = ROOT / "bai2" / "results" / "segmentation_survey"
+OUT = ROOT / "results" / "bai2" / "experiments" / "segmentation_survey"
 
 K = 5
 
