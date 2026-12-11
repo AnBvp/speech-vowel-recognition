@@ -1,0 +1,8 @@
+﻿experiment,method,k,n_mfcc,frame_ms,zscore,initialization,weighted,cv_accuracy,cv_std,delta_pp,test_accuracy
+TN0,Baseline,4,13,25,False,random,False,78.7143,1.4569,0.0,
+TN1,MFCC count,4,13,25,False,random,False,78.7143,1.4569,0.0,
+TN2,Z-score,4,13,25,True,random,False,85.2857,0.8571,6.5714,
+TN3,K-means++,4,13,25,False,k-means++,False,79.2857,0.4518,0.5714,
+TN4,Weighted Euclidean,4,13,25,False,random,True,84.4286,1.5908,5.7143,
+TN5,Frame length,4,13,10,False,random,False,80.5714,0.9476,1.8571,
+TN6,Combined,4,13,25,True,random,False,85.2857,0.8571,6.5714,

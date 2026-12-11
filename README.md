@@ -45,8 +45,58 @@
    - `confusion_matrix_*.png`: ma trận nhầm lẫn cho từng trường hợp N_FFT
    - `5 Vector FFT.png`: đồ thị 5 vector đặc trưng FFT của 5 nguyên âm
    - `pca_2d.png`: trực quan hóa 2D không gian đặc trưng FFT bằng PCA
+4. Bài 2 – Nhận dạng nguyên âm bằng MFCC + K-means:
 
-4. Bài 3 – Nhận dạng nguyên âm bằng MFCC + GMM-HMM:
+   python test_bai2.py
+
+   Chương trình phân đoạn tín hiệu bằng STE với ngưỡng năng lượng 1%, giữ lại 1/2 đoạn giữa của nguyên âm. Trích xuất 13 hệ số MFCC với khung 25 ms, bước dịch 10 ms.
+
+   Sử dụng K-means++ với 10 lần khởi tạo, khảo sát K = 2, 3, 4, 5 bằng 5-fold cross-validation chia theo người nói. Nhận dạng bằng khoảng cách Weighted Euclidean với trọng số nghịch đảo phương sai.
+
+   Huấn luyện lại mô hình tối ưu trên toàn bộ tập huấn luyện và đánh giá trên tập kiểm thử. Kết quả lưu trong results/bai2/:
+
+   k_survey.csv, k_survey.png: kết quả khảo sát số cụm K.
+
+   *_01_signal.png: tín hiệu gốc và vùng nguyên âm ổn định.
+
+   *_02_spectrum.png: so sánh phổ hẹp và phổ rộng.
+
+   *_03_mfcc_steps.png: các bước trích xuất MFCC.
+
+   mfcc_2d.png: phân bố nguyên âm và tâm cụm trên hai hệ số MFCC C1, C2.
+
+   mfcc_templates.png: các vector MFCC đại diện.
+
+   TN4_weights.png: trọng số của Weighted Euclidean.
+
+   sse_convergence.png, convergence.csv: so sánh quá trình hội tụ SSE của Random và K-means++.
+
+   centroid_trajectory.png: quỹ đạo dịch chuyển tâm cụm.
+
+   clustering_iterations.png: quá trình phân cụm qua các vòng lặp.
+
+   distance_comparison.png, distance_comparison.csv: so sánh Euclidean và Weighted Euclidean.
+
+   confusion_matrix.png: ma trận nhầm lẫn.
+
+   test_predictions.csv: kết quả nhận dạng từng file kiểm thử.
+
+   best_config.csv, test_result.csv: cấu hình tối ưu và kết quả đánh giá.
+
+   vowel_model.npz: các vector đại diện và trọng số của mô hình.
+
+   Khảo sát phương pháp phân đoạn nguyên âm:
+
+   python survey_bai2.py
+
+   Chương trình khảo sát 8 cấu hình phân đoạn S0–S7. Kết quả lưu trong results/bai2/experiments/segmentation_survey/.
+
+   Kết quả tốt nhất với K = 5:
+
+   Accuracy CV: 88.00%.
+
+   Accuracy TEST: 87.14% (61/70 mẫu).
+5. Bài 3 – Nhận dạng nguyên âm bằng MFCC + GMM-HMM:
    ```bash
    python test_bai3.py
    ```
