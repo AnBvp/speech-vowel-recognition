@@ -1,0 +1,2 @@
+﻿experiment,method,threshold_percent,middle,k,n_init,baseline_accuracy,baseline_std,advanced_accuracy,advanced_std,mean_duration_ms,min_duration_ms,max_duration_ms
+S4,ste,1.0,1/2,5,10,78.14285714285714,1.324802642213672,88.00000000000003,0.2857142857142833,177.10714285714286,107.5,482.5
