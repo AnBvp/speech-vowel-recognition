@@ -1,0 +1,2 @@
+﻿method,sample_rate,frame_length,hop_length,frame_ms,hop_ms,threshold_percent,middle,n_init,k
+STE,16000,400,160,25.0,10.0,1.0,1/2,10,5
