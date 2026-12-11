@@ -2,7 +2,7 @@ import os
 import librosa
 
 def get_audio_files(data_dir):
-    """ฟังก์ชันสำหรับดึงรายชื่อไฟล์ .wav ทั้งหมดในโฟลเดอร์"""
+    """Lấy danh sách tất cả file .wav và nhãn tương ứng"""
     file_paths = []
     labels = []
     
@@ -12,24 +12,16 @@ def get_audio_files(data_dir):
                 file_path = os.path.join(root, file)
                 file_paths.append(file_path)
                 
-                # สมมติว่าชื่อไฟล์มีรูปแบบเช่น "01_a.wav", "02_e.wav" หรือมีสระ a,e,i,o,u อยู่ในชื่อ
-                # คุณอาจจะต้องปรับแก้ตรงนี้ให้ตรงกับชื่อไฟล์จริงที่อาจารย์ให้มา
-                if 'a' in file.lower(): labels.append('a')
-                elif 'e' in file.lower(): labels.append('e')
-                elif 'i' in file.lower(): labels.append('i')
-                elif 'o' in file.lower(): labels.append('o')
-                elif 'u' in file.lower(): labels.append('u')
+                # Lấy tên file không có đuôi .wav (VD: 'a.wav' -> 'a')
+                filename = os.path.splitext(file)[0].lower()
+                
+                # Chỉ lấy nhãn nếu tên file chính xác là a, e, i, o, u
+                if filename in ['a', 'e', 'i', 'o', 'u']:
+                    labels.append(filename)
                 
     return file_paths, labels
 
 def load_audio(file_path, sr=16000):
-    """ฟังก์ชันอ่านไฟล์เสียง คืนค่ากลับมาเป็นอาร์เรย์สัญญาณ (y) และ sample rate (sr)"""
+    """Đọc file âm thanh"""
     y, sr = librosa.load(file_path, sr=sr)
     return y, sr
-
-
-# เพิ่มส่วนนี้ลงไปที่ล่างสุดของไฟล์ io_data.py
-if __name__ == "__main__":
-    files, labels = get_audio_files('data/NguyenAmKiemThu-16k')
-    print("so luong file:", len(files))
-    print("vi du Label:", labels[:5])
