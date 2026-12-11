@@ -45,8 +45,43 @@
    - `confusion_matrix_*.png`: ma trận nhầm lẫn cho từng trường hợp N_FFT
    - `5 Vector FFT.png`: đồ thị 5 vector đặc trưng FFT của 5 nguyên âm
    - `pca_2d.png`: trực quan hóa 2D không gian đặc trưng FFT bằng PCA
+4. Bài 2 – Nhận dạng nguyên âm bằng MFCC + K-means:
 
-4. Bài 3 – Nhận dạng nguyên âm bằng MFCC + GMM-HMM:
+   python test_bai2.py --test
+
+   Chương trình kế thừa phương pháp phân đoạn STE của Bài 1,
+   sử dụng khung 25 ms, bước dịch 10 ms, ngưỡng năng lượng 1%
+   và giữ lại 1/2 đoạn giữa của nguyên âm.
+
+   Trích xuất đặc trưng MFCC 13 chiều, sử dụng thuật toán
+   K-means++ với 10 lần khởi tạo và khảo sát số cụm
+   K = 2, 3, 4, 5 bằng 5-fold cross-validation chia theo
+   người nói. Nhận dạng nguyên âm bằng khoảng cách
+   Weighted Euclidean với trọng số nghịch đảo phương sai.
+
+   Huấn luyện lại mô hình tối ưu trên toàn bộ tập huấn luyện
+   rồi đánh giá trên tập kiểm thử.
+
+   Kết quả và biểu đồ được lưu trong `results/bai2/`:
+   - `k_survey.csv`, `k_survey.png`: kết quả khảo sát số cụm K
+   - `*_01_signal.png`: tín hiệu gốc và vùng nguyên âm ổn định
+   - `*_02_spectrum.png`: so sánh phổ hẹp và phổ rộng
+   - `*_03_mfcc_steps.png`: các bước trích xuất đặc trưng MFCC
+   - `mfcc_2d.png`: phân bố 5 nguyên âm và tâm cụm trên
+     không gian 2D của hai hệ số MFCC
+   - `mfcc_templates.png`: các vector MFCC đại diện cho từng
+     nguyên âm
+   - `TN4_weights.png`: trọng số của Weighted Euclidean
+   - `test_predictions.csv`: kết quả nhận dạng từng file test
+   - `confusion_matrix.png`: ma trận nhầm lẫn
+   - `best_config.csv`: cấu hình mô hình tốt nhất
+   - `test_result.csv`: kết quả đánh giá trên tập kiểm thử
+   - `vowel_model.npz`: các tâm cụm, nhãn và trọng số của mô hình
+
+   Kết quả tốt nhất với K = 5:
+   - Accuracy CV: 88.00%
+   - Accuracy TEST: 87.14% (61/70 mẫu)
+5. Bài 3 – Nhận dạng nguyên âm bằng MFCC + GMM-HMM:
    ```bash
    python test_bai3.py
    ```
